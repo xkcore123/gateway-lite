@@ -1,0 +1,17 @@
+#!/bin/sh
+[ -n "$IPKG_INSTROOT" ] && exit 0
+/etc/init.d/rpcd reload || exit 1
+if [ -n "$2" ]; then
+	/etc/init.d/qingdu running || exit 0
+	action=restart
+else
+	/etc/init.d/qingdu enable || exit 1
+	action=start
+fi
+
+# rpcd reload is asynchronous. Confirm UCI can answer before stopping a live gateway.
+if ! ubus -t 5 call uci get '{"config":"qingdu"}' >/dev/null 2>&1; then
+	ubus -t 5 wait_for uci || exit 1
+	ubus -t 5 call uci get '{"config":"qingdu"}' >/dev/null || exit 1
+fi
+/etc/init.d/qingdu "$action"

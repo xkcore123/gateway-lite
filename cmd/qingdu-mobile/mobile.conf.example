@@ -1,0 +1,12 @@
+# 复制为 mobile.conf，按实际业务域名、端口和可用的 DNS 修改。
+host=service.example.com
+# 默认同时查 host 的 AAAA 和 TXT。仅在 TXT 使用独立域名时填写下一项。
+# txt=_stun.service.example.com
+port=8443
+listen=18080
+# 手动选线时启用两个独立端口。省略或填 0 可分别关闭。
+listen4=18081
+listen6=18082
+interval=60s
+# dns=192.0.2.1:853
+# dns-tls=dns.example.com

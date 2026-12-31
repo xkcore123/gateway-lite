@@ -1,0 +1,8 @@
+{
+    "admin/services/qingdu": {
+        "title": "轻渡网关",
+        "order": 42,
+        "action": { "type": "view", "path": "qingdu" },
+        "depends": { "acl": [ "luci-app-qingdu" ] }
+    }
+}

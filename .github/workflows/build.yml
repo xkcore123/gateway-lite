@@ -1,0 +1,110 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.edition }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: Lite
+            tags: netgo,osusergo
+          - edition: Coraza
+            tags: netgo,osusergo,coraza
+    env:
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+      GO_TAGS: ${{ matrix.tags }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.26.12'
+      - name: Verify dependencies and scripts
+        run: |
+          go mod verify
+          node --check files/www/luci-static/resources/view/qingdu.js
+          for script in build.sh pack/apk.sh pack/post-install pack/pre-deinstall \
+            files/etc/init.d/qingdu files/etc/hotplug.d/iface/95-qingdu \
+            files/usr/libexec/rpcd/qingdu.credentials cmd/qingdu-mobile/termux.sh \
+            cmd/qingdu-mobile/ksu/*.sh; do
+            sh -n "$script"
+          done
+      - name: Vet and test
+        run: |
+          go vet -mod=readonly -tags "$GO_TAGS" ./...
+          go test -mod=readonly -tags "$GO_TAGS" -skip '^TestDDNSScript$' -count=1 ./...
+          go test -mod=readonly -tags "$GO_TAGS" -c -o "$RUNNER_TEMP/qingdu.test" .
+          sudo "$RUNNER_TEMP/qingdu.test" -test.run '^TestDDNSScript$' -test.v
+
+  package:
+    name: Package OpenWrt and Android ARM64
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Prepare package tools
+        run: |
+          tool_dir="$RUNNER_TEMP/apk-tools"
+          mkdir -p "$tool_dir"
+          curl --fail --show-error --silent --location --retry 3 \
+            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.15-r0.apk \
+            --output "$tool_dir/apk-tools.apk"
+          printf '%s  %s\n' 3c82b5702b799eae126d4d4f5a794fa46e17d98d35512ef19f104593102994ca \
+            "$tool_dir/apk-tools.apk" | sha256sum --check
+          tar --extract --gzip --ignore-zeros --file "$tool_dir/apk-tools.apk" \
+            --directory "$tool_dir" sbin/apk.static
+          "$tool_dir/sbin/apk.static" --version
+          compiler="$ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          if [[ ! -x "$compiler" ]]; then
+            sdkmanager 'ndk;27.3.13750724'
+          fi
+          test -x "$compiler"
+          printf 'APK=%s\nANDROID_CC=%s\n' "$tool_dir/sbin/apk.static" "$compiler" >> "$GITHUB_ENV"
+      - name: Build packages
+        run: ./build.sh
+      - name: Verify packages and write checksums
+        working-directory: dist
+        run: |
+          shopt -s nullglob
+          apk_files=(luci-app-qingdu-*-lite.apk luci-app-qingdu-*-coraza.apk)
+          mobile_files=(qingdu-mobile-*-android-arm64.tar.gz qingdu-mobile-*-ksu-arm64.zip)
+          [[ ${#apk_files[@]} == 2 && ${#mobile_files[@]} == 2 ]]
+          "$APK" verify --allow-untrusted "${apk_files[@]}"
+          tar -tzf "${mobile_files[0]}"
+          unzip -t "${mobile_files[1]}"
+          sha256sum "${apk_files[@]}" "${mobile_files[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qingdu-arm64
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0

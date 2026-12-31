@@ -1,0 +1,30 @@
+#!/bin/sh
+qingdu_address_interface() {
+	local enabled source lookup target kind
+	config_get enabled "$1" enabled
+	config_get lookup "$1" lookup
+	[ "$enabled" = 1 ] && [ "${lookup%% *}" = "$INTERFACE" ] || return 0
+	config_get kind "$1" TYPE
+	config_get source "$1" source
+	config_get target "$1" target
+	case "$kind/$source/$target" in
+		stun/*|ddns/interface4/*|ddns/interface6/*|ddns/host6/*|ddns/odhcpd6/*|ddns/mac6/*|forward/*|web_access/*) qingdu_refresh=1 ;;
+	esac
+}
+
+case "$ACTION" in
+	ifup|ifdown|ifupdate)
+		[ -f /tmp/run/qingdu/status.json ] || return 0
+		config_load qingdu || return 0
+		config_get qingdu_wan main wan wan
+		config_get qingdu_wan6 main wan6 wan6
+		qingdu_refresh=0
+		config_foreach qingdu_address_interface ddns
+		config_foreach qingdu_address_interface forward
+		config_foreach qingdu_address_interface web_access
+		config_foreach qingdu_address_interface stun
+		if [ "$INTERFACE" = "$qingdu_wan" ] || [ "$INTERFACE" = "$qingdu_wan6" ] || [ "$qingdu_refresh" = 1 ]; then
+			ubus call service signal '{"name":"qingdu","instance":"main","signal":10}' >/dev/null
+		fi
+	;;
+esac

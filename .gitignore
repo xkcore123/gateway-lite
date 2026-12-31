@@ -1,0 +1,11 @@
+/dist/
+/AGENTS.md
+/PROGRESS.md
+/LUCKY-AUDIT.md
+/LUCKY-FIELDS.csv
+/cmd/qingdu-mobile/substore-android.js
+/mobile.conf
+*.test
+*.apk
+*.zip
+*.tar.gz

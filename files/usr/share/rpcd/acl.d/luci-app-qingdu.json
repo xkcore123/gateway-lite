@@ -1,0 +1,35 @@
+{
+    "luci-app-qingdu": {
+        "description": "管理轻渡网关",
+        "read": {
+            "uci": [ "qingdu" ],
+            "ubus": { "file": [ "read" ] },
+            "file": {
+                "/tmp/run/qingdu/status.json": [ "read" ],
+                "/usr/share/qingdu/edition": [ "read" ],
+                "/tmp/run/qingdu.pid": [ "read" ]
+            }
+        },
+        "write": {
+            "uci": [ "qingdu" ],
+            "ubus": {
+                "file": [ "exec" ],
+                "network.interface": [ "dump" ],
+                "dhcp": [ "ipv6leases" ],
+                "luci-rpc": [ "getHostHints" ],
+                "qingdu.credentials": [ "store", "reveal" ]
+            },
+            "file": {
+                "/etc/init.d/qingdu probe": [ "exec" ],
+                "/etc/init.d/qingdu stats": [ "exec" ],
+                "/usr/sbin/qingdu redirects": [ "exec" ],
+                "/usr/sbin/qingdu dns preview *": [ "exec" ],
+                "/usr/sbin/qingdu dns sync *": [ "exec" ],
+                "/usr/sbin/qingdu cert renew *": [ "exec" ],
+                "/usr/sbin/qingdu test webhook *": [ "exec" ],
+                "/usr/sbin/qingdu test job *": [ "exec" ],
+                "/usr/sbin/qingdu test stun *": [ "exec" ]
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+config global 'main'
+	option enabled '0'
+	option wan 'wan'
+	option wan6 'wan6'
+
+config waf 'standard'
+	option enabled '1'
+	option mode 'block'
+	option engine 'lite'
+	option rate '30'
+	option hits '6'
+	option ban '300'
+	option body '128'
